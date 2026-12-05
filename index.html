@@ -577,6 +577,34 @@ function openShare(f){
   $('shSave').onclick=function(){ if(files.post) saveFile(files.post); if(files.story) setTimeout(function(){ saveFile(files.story); },400); copyLink(f); toast('Открытки сохранены в «Загрузки»'); };
   d.showModal();
 }
+function markSeenUI(f, rating, rec){
+  $('dlg').close();
+  var before=films.slice(), old={status:f.status, rating:f.rating, rec:f.rec};
+  f.status='Просмотрено'; f.rating=rating; f.rec=rec; render();
+  toast('«'+f.name+'» теперь в просмотренных, оценка '+rating);
+  apiCall({action:'markseen', row:f.row, name:f.name, rating:rating, rec:rec}, 'markSeen', [f.row, f.name, rating, rec],
+    function(d){ lastSig=''; ok(d); },
+    function(err){ f.status=old.status; f.rating=old.rating; f.rec=old.rec; films=before; render(); toast('Не получилось: '+((err&&err.message)||err)); load(true); });
+}
+function seenBox(f, anchor){   // блок «оценка + советовать похожее» в карточке фильма
+  var pick={rating:0, rec:'Да'}, box=el('div','rate-box'); box.style.gridColumn='auto';
+  box.appendChild(el('div','lb','Твоя оценка'));
+  var sr=el('div','row'), st=[], save;
+  for(var i=1;i<=5;i++)(function(n){ var b=el('button','starbtn','★'); b.type='button'; b.setAttribute('aria-label','Оценка '+n);
+    b.onclick=function(){ pick.rating=n; st.forEach(function(x,j){ x.classList.toggle('on', j<n); }); save.disabled=false; };
+    st.push(b); sr.appendChild(b); })(i);
+  box.appendChild(sr);
+  box.appendChild(el('div','lb','Советовать похожее?'));
+  var rr=el('div','row'), chips=[];
+  ['Да','Нейтрально','Нет'].forEach(function(v){ var ch=chip(v, v===pick.rec, function(){ pick.rec=v; chips.forEach(function(x){ x.setAttribute('aria-pressed', x.textContent===v); }); }); chips.push(ch); rr.appendChild(ch); });
+  box.appendChild(rr);
+  var ba=el('div','acts');
+  save=el('button','want','Сохранить'); save.type='button'; save.disabled=true;
+  save.onclick=function(){ save.disabled=true; markSeenUI(f, pick.rating, pick.rec); };
+  var cancel=el('button','','Отмена'); cancel.type='button'; cancel.onclick=function(){ box.remove(); };
+  ba.appendChild(save); ba.appendChild(cancel); box.appendChild(ba);
+  return box;
+}
 function deleteFilmUI(f){
   askConfirm('Удалить «'+f.name+'»?', 'Фильм исчезнет из Киноархива и из таблицы «Фильмы».', function(yes){ if(yes) doDeleteFilm(f); });
 }
@@ -824,6 +852,12 @@ function openFilm(f, autoplay){
   var tu=tmdbUrl(f);
   if(tu){ var ta=mb('a','','TMDB'); ta.href=tu; ta.target='_blank'; ta.rel='noopener noreferrer'; l.appendChild(ta); }
   else { var off=mb('span','off','TMDB'); off.title='Фильма нет на TMDB'; off.setAttribute('aria-disabled','true'); l.appendChild(off); }
+  // «Уже посмотрел» — для фильмов в «Планирую»: оценка и «советовать похожее»
+  if(isPlan(f) && f.row){
+    var sn=mb('button','green','✓ Уже посмотрел'), sbox=null;
+    sn.onclick=function(){ if(sbox && sbox.isConnected){ sbox.remove(); sbox=null; return; } sbox=seenBox(f); d.appendChild(sbox); sbox.scrollIntoView({block:'nearest',behavior:'smooth'}); };
+    l.appendChild(sn);
+  }
   // 3) Поделиться — для просмотренных
   if(isSeen(f)){
     var sh=mb('button','green','↗ Поделиться');
