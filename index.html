@@ -386,7 +386,7 @@ function render(){
   buildFilters();
   var isRecs = state.view==='recs';
   $('sizeBox').style.visibility = state.view==='gallery' ? 'visible' : 'hidden';
-  ['q','sort','fbtn'].forEach(function(id){ $(id).style.display = isRecs ? 'none' : ''; });
+  ['sort','fbtn'].forEach(function(id){ $(id).style.display = isRecs ? 'none' : ''; });
   $('sizeBox').style.display = isRecs ? 'none' : '';
   $('filters').style.display = isRecs ? 'none' : '';
   $('vGallery').setAttribute('aria-pressed', state.view==='gallery');
@@ -407,9 +407,10 @@ function render(){
     if(lastError){ m.appendChild(errorBox()); return; }
     var w=el('div','msg'); w.appendChild(el('div','spin')); w.appendChild(el('div','','Читаю таблицу…')); m.appendChild(w); return;
   }
-  if(isRecs){ m.appendChild(renderRecs()); return; }
+  if(isRecs){ m.appendChild(renderRecs(recsMatching())); return; }
   if(!films.length){ m.appendChild(el('div','msg','В таблице пока нет фильмов. Добавь строку во вкладку «Фильмы».')); return; }
-  var list=visible();
+  var list=visible(), rm=state.q ? recsMatching() : [];
+  if(!list.length && rm.length){ m.appendChild(renderRecs(rm, true)); return; }
   if(!list.length){
     var e=el('div','msg','Ничего не найдено. '); var b=el('button','btn','Сбросить фильтры'); b.type='button';
     b.onclick=function(){ state.q=''; $('q').value=''; state.status='all'; state.rec='all'; state.genres=[]; render(); };
@@ -417,6 +418,12 @@ function render(){
   }
   if(state.view==='gallery') m.appendChild(renderGallery(list));
   else m.appendChild(narrow() ? renderList(list) : renderTable(list));
+  if(rm.length){ var sp=el('div'); sp.style.marginTop='28px'; sp.appendChild(renderRecs(rm, true)); m.appendChild(sp); }
+}
+/* поиск и по рекомендациям (просьба Александра 15.12.2026) */
+function recsMatching(){
+  var q=norm(state.q); if(!q) return recs;
+  return recs.filter(function(r){ return (r.name+' '+r.why+' '+r.overview+' '+r.genres.join(' ')).toLowerCase().indexOf(q)>=0; });
 }
 var TRASH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 function trashBtn(label){ var b=el('button','trash'); b.type='button'; b.title=label; b.setAttribute('aria-label',label); b.innerHTML=TRASH_SVG; return b; }
@@ -654,13 +661,17 @@ function recAction(action, r, opt){
       .then(function(d){ if(d && d.error) throw new Error(d.error); lastSig=''; ok(d); }).catch(bad);
   }
 }
-function renderRecs(){
+function renderRecs(list, found){
+  list=list||recs;
   var box=el('div');
-  var h=el('div','rhead'); h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
-  h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.'));
+  var h=el('div','rhead');
+  if(found) h.appendChild(el('b','','Найдено в рекомендациях: '+list.length));
+  else if(state.q && recs.length){ h.appendChild(el('b','', list.length ? 'Найдено в рекомендациях: '+list.length : 'В рекомендациях ничего не найдено')); }
+  else { h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
+  h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.')); }
   box.appendChild(h);
   var g=el('div','recs');
-  recs.forEach(function(r){
+  list.forEach(function(r){
     var c=el('div','rc');
     var tr=trashBtn('Удалить из рекомендаций (без оценки)'); tr.onclick=function(){ tr.disabled=true; recAction('remove',r); }; c.appendChild(tr);
     var pb=el('button','thumb'); pb.type='button'; pb.style.width='100%'; pb.setAttribute('aria-label','Трейлер: '+r.name);
