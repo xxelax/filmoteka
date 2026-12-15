@@ -418,7 +418,7 @@ function render(){
   }
   if(state.view==='gallery') m.appendChild(renderGallery(list));
   else m.appendChild(narrow() ? renderList(list) : renderTable(list));
-  if(rm.length){ var sp=el('div'); sp.style.marginTop='28px'; sp.appendChild(renderRecs(rm, true)); m.appendChild(sp); }
+  if(rm.length){ var sp=el('div'); sp.style.marginTop='18px'; sp.appendChild(renderRecs(rm, true)); m.appendChild(sp); }
 }
 /* поиск и по рекомендациям (просьба Александра 15.12.2026) */
 function recsMatching(){
@@ -665,11 +665,11 @@ function renderRecs(list, found){
   list=list||recs;
   var box=el('div');
   var h=el('div','rhead');
-  if(found) h.appendChild(el('b','','Найдено в рекомендациях: '+list.length));
+  if(found) h=null;
   else if(state.q && recs.length){ h.appendChild(el('b','', list.length ? 'Найдено в рекомендациях: '+list.length : 'В рекомендациях ничего не найдено')); }
   else { h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
   h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.')); }
-  box.appendChild(h);
+  if(h) box.appendChild(h);
   var g=el('div','recs');
   list.forEach(function(r){
     var c=el('div','rc');
