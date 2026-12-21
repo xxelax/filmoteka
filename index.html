@@ -150,6 +150,13 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 .mod h2{margin:0 44px 6px 0;font-size:26px;line-height:1.2}
 .mod .poster{box-shadow:none}
 .mod .note{line-height:1.55;margin:14px 0;font-size:15px;white-space:pre-wrap}
+.review{background:rgba(79,209,139,.08);border-left:3px solid #4fd18b;border-radius:8px;padding:10px 12px;margin:14px 0;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.review b{display:block;color:#7fe0aa;font-size:12px;font-weight:600;margin-bottom:3px}
+.rvbtn{margin:2px 0 0;padding-top:0}
+.rvta{display:block;width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:16px;line-height:1.45;resize:vertical;margin-bottom:12px}
+.item .rv{font-size:14px;line-height:1.4;color:#a9e8c6;margin:6px 0 0;cursor:pointer;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.item .rv.open{-webkit-line-clamp:unset;display:block}
+.tbl .rvc{min-width:180px;max-width:320px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mod .kv{color:var(--mute);font-size:14px;margin:4px 0}
 .mod .kv b{color:var(--text);font-weight:500}
 .close{position:absolute;top:10px;right:10px;background:var(--bg);border:1px solid var(--line);border-radius:50%;width:44px;height:44px;font-size:22px;cursor:pointer;z-index:2}
@@ -314,7 +321,7 @@ function cleanFilm(x, i){
     genres:g.map(function(s){return String(s).trim();}).filter(Boolean),
     status:String(x.status||''), rating:(r==null||isNaN(r))?null:Math.max(0,Math.min(5,r)),
     note:String(x.note||''), rec:String(x.rec||''), trailer:safeUrl(x.trailer), full:safeUrl(x.full),
-    source:String(x.source||''), poster:safeUrl(x.poster), tmdb:String(x.tmdb||'')
+    source:String(x.source||''), poster:safeUrl(x.poster), tmdb:String(x.tmdb||''), review:String(x.review||'')
   };
 }
 function posterSrc(f, size){
@@ -352,7 +359,7 @@ function visible(){
     if(state.status==='plan' && !isPlan(f)) return false;
     if(state.rec!=='all' && norm(f.rec)!==state.rec) return false;
     for(var i=0;i<state.genres.length;i++) if(f.genres.map(norm).indexOf(state.genres[i])<0) return false;
-    if(q && (f.name+' '+f.note).toLowerCase().indexOf(q)<0) return false;
+    if(q && (f.name+' '+f.note+' '+f.review).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
   var k=state.sortKey, d=state.sortDir==='asc'?1:-1;
@@ -386,7 +393,7 @@ function render(){
   buildFilters();
   var isRecs = state.view==='recs';
   $('sizeBox').style.visibility = state.view==='gallery' ? 'visible' : 'hidden';
-  ['sort','fbtn'].forEach(function(id){ $(id).style.display = isRecs ? 'none' : ''; });
+  ['q','sort','fbtn'].forEach(function(id){ $(id).style.display = isRecs ? 'none' : ''; });
   $('sizeBox').style.display = isRecs ? 'none' : '';
   $('filters').style.display = isRecs ? 'none' : '';
   $('vGallery').setAttribute('aria-pressed', state.view==='gallery');
@@ -407,10 +414,9 @@ function render(){
     if(lastError){ m.appendChild(errorBox()); return; }
     var w=el('div','msg'); w.appendChild(el('div','spin')); w.appendChild(el('div','','Читаю таблицу…')); m.appendChild(w); return;
   }
-  if(isRecs){ m.appendChild(renderRecs(recsMatching())); return; }
+  if(isRecs){ m.appendChild(renderRecs()); return; }
   if(!films.length){ m.appendChild(el('div','msg','В таблице пока нет фильмов. Добавь строку во вкладку «Фильмы».')); return; }
-  var list=visible(), rm=state.q ? recsMatching() : [];
-  if(!list.length && rm.length){ m.appendChild(renderRecs(rm, true)); return; }
+  var list=visible();
   if(!list.length){
     var e=el('div','msg','Ничего не найдено. '); var b=el('button','btn','Сбросить фильтры'); b.type='button';
     b.onclick=function(){ state.q=''; $('q').value=''; state.status='all'; state.rec='all'; state.genres=[]; render(); };
@@ -418,12 +424,6 @@ function render(){
   }
   if(state.view==='gallery') m.appendChild(renderGallery(list));
   else m.appendChild(narrow() ? renderList(list) : renderTable(list));
-  if(rm.length){ var sp=el('div'); sp.style.marginTop='18px'; sp.appendChild(renderRecs(rm, true)); m.appendChild(sp); }
-}
-/* поиск и по рекомендациям (просьба Александра 15.12.2026) */
-function recsMatching(){
-  var q=norm(state.q); if(!q) return recs;
-  return recs.filter(function(r){ return (r.name+' '+r.why+' '+r.overview+' '+r.genres.join(' ')).toLowerCase().indexOf(q)>=0; });
 }
 var TRASH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 function trashBtn(label){ var b=el('button','trash'); b.type='button'; b.title=label; b.setAttribute('aria-label',label); b.innerHTML=TRASH_SVG; return b; }
@@ -584,14 +584,46 @@ function openShare(f){
   $('shSave').onclick=function(){ if(files.post) saveFile(files.post); if(files.story) setTimeout(function(){ saveFile(files.story); },400); copyLink(f); toast('Открытки сохранены в «Загрузки»'); };
   d.showModal();
 }
-function markSeenUI(f, rating, rec){
+function reviewArea(value){
+  var ta=el('textarea','rvta'); ta.rows=3; ta.maxLength=600; ta.value=value||'';
+  ta.placeholder='Что понравилось или нет: игра, режиссура, сюжет…'; ta.setAttribute('aria-label','Мой отзыв');
+  return ta;
+}
+function reviewBlock(f){   // «Мой отзыв» в карточке: показать, написать, изменить
+  var wrap=el('div');
+  function view(){
+    wrap.replaceChildren();
+    if(f.review){ var q=el('div','review'); q.appendChild(el('b','','Мой отзыв')); q.appendChild(document.createTextNode(f.review)); wrap.appendChild(q); }
+    var b=el('button','linkbtn rvbtn', f.review ? '✎ Изменить отзыв' : '✎ Написать отзыв'); b.type='button'; b.onclick=edit; wrap.appendChild(b);
+  }
+  function edit(){
+    wrap.replaceChildren();
+    var box=el('div','rate-box'), ta=reviewArea(f.review), ba=el('div','acts');
+    box.style.gridColumn='auto'; box.style.marginBottom='12px';
+    box.appendChild(el('div','lb','Мой отзыв')); box.appendChild(ta);
+    var save=el('button','want','Сохранить'); save.type='button';
+    save.onclick=function(){
+      var text=ta.value.trim(), old=f.review;
+      save.disabled=true; save.textContent='Сохраняю…';
+      apiCall({action:'review', row:f.row, name:f.name, text:text}, 'saveReview', [f.row, f.name, text],
+        function(d){ f.review=text; lastSig=''; ok(d); pendingRender=true; view(); toast(text ? 'Отзыв сохранён' : 'Отзыв удалён'); if(!$('dlg').open){ pendingRender=false; render(); } },
+        function(err){ f.review=old; save.disabled=false; save.textContent='Сохранить'; toast('Не сохранилось: '+((err&&err.message)||err)); });
+    };
+    var cancel=el('button','','Отмена'); cancel.type='button'; cancel.onclick=view;
+    ba.appendChild(save); ba.appendChild(cancel); box.appendChild(ba); wrap.appendChild(box);
+    ta.focus();
+  }
+  view();
+  return wrap;
+}
+function markSeenUI(f, rating, rec, review){
   $('dlg').close();
-  var before=films.slice(), old={status:f.status, rating:f.rating, rec:f.rec};
-  f.status='Просмотрено'; f.rating=rating; f.rec=rec; render();
+  var before=films.slice(), old={status:f.status, rating:f.rating, rec:f.rec, review:f.review};
+  f.status='Просмотрено'; f.rating=rating; f.rec=rec; if(review) f.review=review; render();
   toast('«'+f.name+'» теперь в просмотренных, оценка '+rating);
-  apiCall({action:'markseen', row:f.row, name:f.name, rating:rating, rec:rec}, 'markSeen', [f.row, f.name, rating, rec],
+  apiCall({action:'markseen', row:f.row, name:f.name, rating:rating, rec:rec, review:review||''}, 'markSeen', [f.row, f.name, rating, rec, review||''],
     function(d){ lastSig=''; ok(d); },
-    function(err){ f.status=old.status; f.rating=old.rating; f.rec=old.rec; films=before; render(); toast('Не получилось: '+((err&&err.message)||err)); load(true); });
+    function(err){ f.status=old.status; f.rating=old.rating; f.rec=old.rec; f.review=old.review; films=before; render(); toast('Не получилось: '+((err&&err.message)||err)); load(true); });
 }
 function seenBox(f, anchor){   // блок «оценка + советовать похожее» в карточке фильма
   var pick={rating:0, rec:'Да'}, box=el('div','rate-box'); box.style.gridColumn='auto';
@@ -605,9 +637,11 @@ function seenBox(f, anchor){   // блок «оценка + советовать
   var rr=el('div','row'), chips=[];
   ['Да','Нейтрально','Нет'].forEach(function(v){ var ch=chip(v, v===pick.rec, function(){ pick.rec=v; chips.forEach(function(x){ x.setAttribute('aria-pressed', x.textContent===v); }); }); chips.push(ch); rr.appendChild(ch); });
   box.appendChild(rr);
+  box.appendChild(el('div','lb','Мой отзыв (по желанию)'));
+  var ta=reviewArea(f.review); box.appendChild(ta);
   var ba=el('div','acts');
   save=el('button','want','Сохранить'); save.type='button'; save.disabled=true;
-  save.onclick=function(){ save.disabled=true; markSeenUI(f, pick.rating, pick.rec); };
+  save.onclick=function(){ save.disabled=true; markSeenUI(f, pick.rating, pick.rec, ta.value.trim()); };
   var cancel=el('button','','Отмена'); cancel.type='button'; cancel.onclick=function(){ box.remove(); };
   ba.appendChild(save); ba.appendChild(cancel); box.appendChild(ba);
   return box;
@@ -661,17 +695,13 @@ function recAction(action, r, opt){
       .then(function(d){ if(d && d.error) throw new Error(d.error); lastSig=''; ok(d); }).catch(bad);
   }
 }
-function renderRecs(list, found){
-  list=list||recs;
+function renderRecs(){
   var box=el('div');
-  var h=el('div','rhead');
-  if(found) h=null;
-  else if(state.q && recs.length){ h.appendChild(el('b','', list.length ? 'Найдено в рекомендациях: '+list.length : 'В рекомендациях ничего не найдено')); }
-  else { h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
-  h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.')); }
-  if(h) box.appendChild(h);
+  var h=el('div','rhead'); h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
+  h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.'));
+  box.appendChild(h);
   var g=el('div','recs');
-  list.forEach(function(r){
+  recs.forEach(function(r){
     var c=el('div','rc');
     var tr=trashBtn('Удалить из рекомендаций (без оценки)'); tr.onclick=function(){ tr.disabled=true; recAction('remove',r); }; c.appendChild(tr);
     var pb=el('button','thumb'); pb.type='button'; pb.style.width='100%'; pb.setAttribute('aria-label','Трейлер: '+r.name);
@@ -748,7 +778,7 @@ function renderGallery(list){
   });
   return g;
 }
-var COLS=[['','',''],['name','Название'],['year','Год'],['genre','Жанр'],['status','Статус'],['rating','Оценка'],['','Заметка'],['','Трейлер'],['','Фильм целиком']];
+var COLS=[['','',''],['name','Название'],['year','Год'],['genre','Жанр'],['status','Статус'],['rating','Оценка'],['','Заметка'],['','Мой отзыв'],['','Трейлер'],['','Фильм целиком']];
 function renderTable(list){
   var t=el('table','tbl'), th=el('thead'), tr=el('tr');
   COLS.forEach(function(c){
@@ -778,6 +808,7 @@ function renderTable(list){
     var st=el('td'); st.appendChild(statusPill(f)); r.appendChild(st);
     var rt=el('td'); if(f.rating!=null){ var s=el('span','stars',stars(f.rating)); s.title='Оценка '+f.rating+' из 5'; rt.appendChild(s);} else rt.appendChild(el('span','mute','—')); r.appendChild(rt);
     r.appendChild(el('td','nt',f.note));
+    r.appendChild(el('td','rvc',f.review));
     var t1=el('td','lnk');
     if(ytKey(f.trailer)){ var tp=el('button','tplay','▶ Трейлер'); tp.type='button'; tp.onclick=function(){ openFilm(f,true); }; t1.appendChild(tp); }
     else if(f.trailer) t1.appendChild(link(f.trailer,'Трейлер ↗'));
@@ -801,6 +832,7 @@ function renderList(list){
     d.appendChild(s);
     if(f.genres.length){ var tg=el('div','tags'); f.genres.forEach(function(x){ tg.appendChild(el('span','tag',x)); }); d.appendChild(tg); }
     if(f.note){ var n=el('p','nt',f.note); n.title='Нажми, чтобы раскрыть'; n.onclick=function(){ n.classList.toggle('open'); }; d.appendChild(n); }
+    if(f.review){ var rv=el('p','rv','💬 '+f.review); rv.title='Мой отзыв. Нажми, чтобы раскрыть'; rv.onclick=function(){ rv.classList.toggle('open'); }; d.appendChild(rv); }
     var l=el('div','links'), lk=ytKey(f.trailer);
     if(lk){ (function(it,lk){ var pb=el('button','lplay','▶ Трейлер'); pb.type='button'; var vw=null;
       pb.onclick=function(){ if(vw){ vw.remove(); vw=null; pb.textContent='▶ Трейлер'; } else { vw=videoBox(lk); it.appendChild(vw); pb.textContent='■ Закрыть трейлер'; } };
@@ -850,6 +882,7 @@ function openFilm(f, autoplay){
   if(f.rating!=null){ var r=el('div','kv'); r.appendChild(el('span','stars',stars(f.rating)+' ')); r.appendChild(el('b','',f.rating+' из 5')); d.appendChild(r); }
   if(f.genres.length){ var tg=el('div','tags'); tg.style.margin='12px 0'; f.genres.forEach(function(x){ tg.appendChild(el('span','tag',x)); }); d.appendChild(tg); }
   if(f.note) d.appendChild(el('p','note',f.note));
+  if(f.row && (isSeen(f) || f.review)) d.appendChild(reviewBlock(f));
   var l=el('div','mlinks');
   function mb(tag, cls, text){ var b=el(tag,'mb '+(cls||''),text); if(tag==='button') b.type='button'; return b; }
   // 1) Трейлер (играет прямо в карточке)
