@@ -20,7 +20,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,
 button,input,select{font:inherit;color:inherit}
 a{color:var(--accent)}
 .wrap{padding-left:clamp(14px,4vw,48px);padding-right:clamp(14px,4vw,48px)}
-header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:6px;display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"brand stats btn";align-items:end;gap:12px 24px}
+header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:6px;display:grid;grid-template-columns:1fr auto auto auto;grid-template-areas:"brand stats search btn";align-items:end;gap:12px 24px}
 .brand{grid-area:brand;min-width:0} header .stats{grid-area:stats} #reload{grid-area:btn}
 h1{margin:0;font-size:clamp(26px,4vw,40px);letter-spacing:-.02em;font-weight:700}
 h1 span{color:var(--accent)}
@@ -40,9 +40,9 @@ h1 span{color:var(--accent)}
 .seg button[aria-pressed=true]{background:var(--accent);color:#1a1405;font-weight:600}
 input[type=search],select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;min-height:44px}
 input[type=search]{flex:1 1 220px;min-width:0}
-#sbtn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
+#sbtn{grid-area:search;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px}
 #sbtn[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#1a1405}
-.srow{display:flex;gap:8px;margin-top:10px}.srow[hidden]{display:none}
+.srow{display:flex;gap:8px;margin-bottom:10px}.srow[hidden]{display:none}
 #qx{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font-size:22px}
 #q::-webkit-search-cancel-button{display:none}
 .shead{font-size:18px;margin:28px 0 14px}.shead:first-child{margin-top:0}
@@ -211,14 +211,14 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
   .rc>.thumb{grid-row:1}.rc>.hd{align-self:center}.rc>.bd,.rc>.acts,.rc>.rate-box{grid-column:1/-1}
   .rc h3{font-size:17px}
   .acts button{flex:1 1 auto}
-  .seg{display:flex;flex:1 1 calc(100% - 54px);width:auto;min-width:0}.seg button{flex:1 1 auto;padding:0 4px;font-size:13.5px}
-  .seg .cnt{margin-left:4px;padding:0 4px;min-width:18px}
+  .seg{display:flex;width:100%}.seg button{flex:1 1 auto;padding:0 8px;font-size:14px}
 }
 @media (max-width:720px){
-  header{padding-top:16px;grid-template-columns:1fr auto;grid-template-areas:"title btn" "src src" "stats stats";align-items:center;row-gap:4px}
-  .brand{display:contents} header h1{grid-area:title} header .src{grid-area:src;margin-top:0} header .stats{margin-top:8px}
+  header{padding-top:16px;grid-template-columns:1fr auto;grid-template-areas:"title btn" "src src" "stats search";align-items:center;row-gap:4px}
+  .brand{display:contents} header h1{grid-area:title} header .src{grid-area:src;margin-top:0} header .stats{margin-top:8px} #sbtn{justify-self:end;align-self:end;padding:0 12px;gap:6px}
+  header{column-gap:8px} header .stats{gap:10px}
   #reload{background:none;border:0;padding:0 2px 0 10px;min-height:44px;color:var(--mute);font-size:14px}
-  .stats{gap:14px} .stats b{font-size:19px}
+  .stats{gap:10px} .stats b{font-size:19px}
   #fbtn{display:inline-flex}
   .filters{display:none}
   .filters.open{display:flex}
@@ -250,17 +250,21 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
     <div><b id="stSeen">0</b>просмотрено</div>
     <div><b id="stPlan">0</b>планирую</div>
   </div>
+  <button class="btn" type="button" id="sbtn" aria-expanded="false" aria-controls="srow"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Поиск</button>
   <button class="btn" id="reload" type="button" title="Перечитать таблицу">↻ Обновить</button>
 </header>
 
 <div class="bar wrap" id="bar">
+  <div class="srow" id="srow" hidden>
+    <input type="search" id="q" placeholder="Искать везде: фильмы и рекомендации" aria-label="Поиск" enterkeyhint="search">
+    <button class="btn" type="button" id="qx" aria-label="Закрыть поиск">×</button>
+  </div>
   <div class="row">
     <div class="seg" role="group" aria-label="Вид">
       <button type="button" id="vGallery" aria-pressed="true">Галерея</button>
       <button type="button" id="vTable" aria-pressed="false">Таблица</button>
       <button type="button" id="vRecs" aria-pressed="false">Рекомендации</button>
     </div>
-    <button class="btn" type="button" id="sbtn" aria-label="Поиск" title="Поиск" aria-expanded="false" aria-controls="srow"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     <select id="sort" aria-label="Сортировка">
       <option value="added:desc">Сначала новые записи</option>
       <option value="added:asc">Порядок таблицы</option>
@@ -271,10 +275,6 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
     </select>
     <label class="size" id="sizeBox">Размер <input type="range" id="size" min="150" max="360" step="10" value="220"></label>
     <button class="btn" type="button" id="fbtn" aria-expanded="false" aria-controls="filters">Фильтры</button>
-  </div>
-  <div class="srow" id="srow" hidden>
-    <input type="search" id="q" placeholder="Искать везде: фильмы и рекомендации" aria-label="Поиск" enterkeyhint="search">
-    <button class="btn" type="button" id="qx" aria-label="Закрыть поиск">×</button>
   </div>
 </div>
 <div class="filters wrap" id="filters">
