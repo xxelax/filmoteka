@@ -40,6 +40,12 @@ h1 span{color:var(--accent)}
 .seg button[aria-pressed=true]{background:var(--accent);color:#1a1405;font-weight:600}
 input[type=search],select{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;min-height:44px}
 input[type=search]{flex:1 1 220px;min-width:0}
+#sbtn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0}
+#sbtn[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#1a1405}
+.srow{display:flex;gap:8px;margin-top:10px}.srow[hidden]{display:none}
+#qx{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;font-size:22px}
+#q::-webkit-search-cancel-button{display:none}
+.shead{font-size:18px;margin:28px 0 14px}.shead:first-child{margin-top:0}
 .size{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px}
 .size input{width:130px;accent-color:var(--accent)}
 .filters{display:flex;flex-direction:column;gap:8px;padding-top:12px;padding-bottom:4px}
@@ -205,7 +211,8 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
   .rc>.thumb{grid-row:1}.rc>.hd{align-self:center}.rc>.bd,.rc>.acts,.rc>.rate-box{grid-column:1/-1}
   .rc h3{font-size:17px}
   .acts button{flex:1 1 auto}
-  .seg{display:flex;width:100%}.seg button{flex:1 1 auto;padding:0 8px;font-size:14px}
+  .seg{display:flex;flex:1 1 calc(100% - 54px);width:auto;min-width:0}.seg button{flex:1 1 auto;padding:0 4px;font-size:13.5px}
+  .seg .cnt{margin-left:4px;padding:0 4px;min-width:18px}
 }
 @media (max-width:720px){
   header{padding-top:16px;grid-template-columns:1fr auto;grid-template-areas:"title btn" "src src" "stats stats";align-items:center;row-gap:4px}
@@ -253,7 +260,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
       <button type="button" id="vTable" aria-pressed="false">Таблица</button>
       <button type="button" id="vRecs" aria-pressed="false">Рекомендации</button>
     </div>
-    <input type="search" id="q" placeholder="Поиск по названию и заметке" aria-label="Поиск">
+    <button class="btn" type="button" id="sbtn" aria-label="Поиск" title="Поиск" aria-expanded="false" aria-controls="srow"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
     <select id="sort" aria-label="Сортировка">
       <option value="added:desc">Сначала новые записи</option>
       <option value="added:asc">Порядок таблицы</option>
@@ -264,6 +271,10 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
     </select>
     <label class="size" id="sizeBox">Размер <input type="range" id="size" min="150" max="360" step="10" value="220"></label>
     <button class="btn" type="button" id="fbtn" aria-expanded="false" aria-controls="filters">Фильтры</button>
+  </div>
+  <div class="srow" id="srow" hidden>
+    <input type="search" id="q" placeholder="Искать везде: фильмы и рекомендации" aria-label="Поиск" enterkeyhint="search">
+    <button class="btn" type="button" id="qx" aria-label="Закрыть поиск">×</button>
   </div>
 </div>
 <div class="filters wrap" id="filters">
@@ -305,6 +316,8 @@ function safeUrl(u){ u=(u==null?'':String(u)).trim(); return /^https:\/\/[^\s]+$
 function store(k,v){ try{ localStorage.setItem('filmoteka-'+k, v); }catch(e){} }
 function read(k){ try{ return localStorage.getItem('filmoteka-'+k); }catch(e){ return null; } }
 function norm(s){ return String(s||'').trim().toLowerCase(); }
+function fold(s){ return norm(s).replace(/ё/g,'е'); }
+function hit(parts, q){ return fold(parts.join(' ')).indexOf(q)>-1; }
 function yearNum(f){ var m=String(f.year||'').match(/\d{4}/); return m ? +m[0] : null; }
 function isSeen(f){ return norm(f.status)===STATUS_SEEN; }
 function isPlan(f){ var s=norm(f.status); return s.indexOf('хочу')===0 || s.indexOf('планир')===0; }
@@ -353,13 +366,14 @@ function tmdbUrl(f){ return /^(movie|tv|collection)\/\d+$/.test(f.tmdb) ? 'https
 
 /* ---------- фильтрация и сортировка ---------- */
 function visible(){
-  var q=norm(state.q);
+  var q=fold(state.q);
   var list=films.filter(function(f){
+    // поиск идёт по всей базе: фильтры на это время не действуют
+    if(q) return hit([f.name,f.year,f.genres.join(' '),f.note,f.review,f.source], q);
     if(state.status==='seen' && !isSeen(f)) return false;
     if(state.status==='plan' && !isPlan(f)) return false;
     if(state.rec!=='all' && norm(f.rec)!==state.rec) return false;
     for(var i=0;i<state.genres.length;i++) if(f.genres.map(norm).indexOf(state.genres[i])<0) return false;
-    if(q && (f.name+' '+f.note+' '+f.review).toLowerCase().indexOf(q)<0) return false;
     return true;
   });
   var k=state.sortKey, d=state.sortDir==='asc'?1:-1;
@@ -391,14 +405,16 @@ function render(){
   $('stSeen').textContent=films.filter(isSeen).length;
   $('stPlan').textContent=films.filter(isPlan).length;
   buildFilters();
-  var isRecs = state.view==='recs';
-  $('sizeBox').style.visibility = state.view==='gallery' ? 'visible' : 'hidden';
-  ['q','sort','fbtn'].forEach(function(id){ $(id).style.display = isRecs ? 'none' : ''; });
+  var q=fold(state.q);
+  var isRecs = state.view==='recs' && !q;
+  $('sizeBox').style.visibility = state.view!=='table' ? 'visible' : 'hidden';
+  $('sort').style.display = isRecs ? 'none' : '';
+  $('fbtn').style.display = isRecs || q ? 'none' : '';
   $('sizeBox').style.display = isRecs ? 'none' : '';
-  $('filters').style.display = isRecs ? 'none' : '';
+  $('filters').style.display = isRecs || q ? 'none' : '';
   $('vGallery').setAttribute('aria-pressed', state.view==='gallery');
   $('vTable').setAttribute('aria-pressed', state.view==='table');
-  $('vRecs').setAttribute('aria-pressed', isRecs);
+  $('vRecs').setAttribute('aria-pressed', state.view==='recs');
   $('vRecs').replaceChildren(document.createTextNode('Рекомендации'));
   if(recs.length) $('vRecs').appendChild(el('span','cnt',recs.length));
   measureBar();
@@ -415,6 +431,7 @@ function render(){
     var w=el('div','msg'); w.appendChild(el('div','spin')); w.appendChild(el('div','','Читаю таблицу…')); m.appendChild(w); return;
   }
   if(isRecs){ m.appendChild(renderRecs()); return; }
+  if(q){ renderSearch(m, q); return; }
   if(!films.length){ m.appendChild(el('div','msg','В таблице пока нет фильмов. Добавь строку во вкладку «Фильмы».')); return; }
   var list=visible();
   if(!list.length){
@@ -422,8 +439,22 @@ function render(){
     b.onclick=function(){ state.q=''; $('q').value=''; state.status='all'; state.rec='all'; state.genres=[]; render(); };
     e.appendChild(el('br')); e.appendChild(b); m.appendChild(e); return;
   }
-  if(state.view==='gallery') m.appendChild(renderGallery(list));
-  else m.appendChild(narrow() ? renderList(list) : renderTable(list));
+  m.appendChild(renderFilms(list));
+}
+function renderFilms(list){
+  if(state.view!=='table') return renderGallery(list);
+  return narrow() ? renderList(list) : renderTable(list);
+}
+function renderSearch(m, q){   // общий поиск: своя база + рекомендации
+  var list=visible(), found=recs.filter(function(r){ return hit([r.name,r.year,r.genres.join(' '),r.why,r.overview], q); });
+  if(!list.length && !found.length){ m.appendChild(el('div','msg','Ничего не найдено.')); return; }
+  if(list.length){ m.appendChild(el('h2','shead','Мои фильмы: '+list.length)); m.appendChild(renderFilms(list)); }
+  if(found.length){ m.appendChild(el('h2','shead','Рекомендации: '+found.length)); m.appendChild(renderRecs(found)); }
+}
+function setSearch(open){
+  $('srow').hidden=!open; $('sbtn').setAttribute('aria-expanded',open);
+  if(!open){ state.q=''; $('q').value=''; }
+  render(); if(open){ $('q').focus(); }
 }
 var TRASH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 function trashBtn(label){ var b=el('button','trash'); b.type='button'; b.title=label; b.setAttribute('aria-label',label); b.innerHTML=TRASH_SVG; return b; }
@@ -695,13 +726,13 @@ function recAction(action, r, opt){
       .then(function(d){ if(d && d.error) throw new Error(d.error); lastSig=''; ok(d); }).catch(bad);
   }
 }
-function renderRecs(){
+function renderRecs(only){
   var box=el('div');
   var h=el('div','rhead'); h.appendChild(el('b','',recs.length ? 'Лора советует: '+recs.length+' '+(recs.length===1?'фильм':recs.length<5?'фильма':'фильмов') : 'Новых рекомендаций пока нет'));
   h.appendChild(document.createTextNode(recs.length ? 'Фильмы, которые уже вышли, подобраны под твой вкус. Новая подборка каждую пятницу.' : 'Следующая подборка появится в пятницу.'));
-  box.appendChild(h);
+  if(!only) box.appendChild(h);
   var g=el('div','recs');
-  recs.forEach(function(r){
+  (only||recs).forEach(function(r){
     var c=el('div','rc');
     var tr=trashBtn('Удалить из рекомендаций (без оценки)'); tr.onclick=function(){ tr.disabled=true; recAction('remove',r); }; c.appendChild(tr);
     var pb=el('button','thumb'); pb.type='button'; pb.style.width='100%'; pb.setAttribute('aria-label','Трейлер: '+r.name);
@@ -955,7 +986,10 @@ function load(manual){
 }
 
 /* ---------- события ---------- */
-$('q').addEventListener('input',function(e){ state.q=e.target.value; render(); });
+$('q').addEventListener('input',function(e){ state.q=e.target.value; render(); window.scrollTo(0,0); });
+$('q').addEventListener('keydown',function(e){ if(e.key==='Escape') setSearch(false); else if(e.key==='Enter') e.target.blur(); });
+$('sbtn').onclick=function(){ setSearch($('srow').hidden); };
+$('qx').onclick=function(){ setSearch(false); };
 $('sort').addEventListener('change',function(e){ var p=e.target.value.split(':'); state.sortKey=p[0]; state.sortDir=p[1]; store('sort',e.target.value); render(); });
 $('size').addEventListener('input',function(e){ document.documentElement.style.setProperty('--w',e.target.value+'px'); store('size',e.target.value); });
 $('vGallery').onclick=function(){ state.view='gallery'; store('view','gallery'); render(); };
