@@ -687,9 +687,9 @@ function recAction(action, r, opt){
   function bad(err){ recs=before; render(); toast('Не получилось: '+((err&&err.message)||err||'ошибка')+'. Попробуй ещё раз.'); }
   if(window.google && google.script && google.script.run){
     var run=google.script.run.withSuccessHandler(function(d){ lastSig=''; ok(d); }).withFailureHandler(bad);
-    if(action==='seen') run.seenRec(r.tmdb, opt.rating||'', opt.rec||''); else run[{want:'wantRec',remove:'removeRec',dismiss:'dismissRec'}[action]](r.tmdb);
+    if(action==='seen') run.seenRec(r.tmdb, opt.rating||'', opt.rec||'', opt.review||''); else run[{want:'wantRec',remove:'removeRec',dismiss:'dismissRec'}[action]](r.tmdb);
   } else {
-    var q='?action='+action+'&id='+encodeURIComponent(r.tmdb)+(action==='seen'?'&rating='+encodeURIComponent(opt.rating||'')+'&rec='+encodeURIComponent(opt.rec||''):'');
+    var q='?action='+action+'&id='+encodeURIComponent(r.tmdb)+(action==='seen'?'&rating='+encodeURIComponent(opt.rating||'')+'&rec='+encodeURIComponent(opt.rec||'')+'&review='+encodeURIComponent(opt.review||''):'');
     fetch(DATA_URL.split('?')[0]+q,{cache:'no-store'})
       .then(function(x){ if(!x.ok) throw new Error('HTTP '+x.status); return x.json(); })
       .then(function(d){ if(d && d.error) throw new Error(d.error); lastSig=''; ok(d); }).catch(bad);
@@ -742,9 +742,11 @@ function renderRecs(){
       var rr=el('div','row'), chips=[];
       ['Да','Нейтрально','Нет'].forEach(function(v){ var ch=chip(v, v===pick.rec, function(){ pick.rec=v; chips.forEach(function(x){ x.setAttribute('aria-pressed', x.textContent===v); }); }); chips.push(ch); rr.appendChild(ch); });
       box.appendChild(rr);
+      box.appendChild(el('div','lb','Мой отзыв (по желанию)'));
+      var ta=reviewArea(r.draft); ta.oninput=function(){ r.draft=ta.value; }; box.appendChild(ta);
       var ba=el('div','acts');
       var save=el('button','want','Сохранить'); save.type='button'; save.disabled=true;
-      save.onclick=function(){ save.disabled=true; recAction('seen', r, {rating:pick.rating, rec:pick.rec}); };
+      save.onclick=function(){ save.disabled=true; recAction('seen', r, {rating:pick.rating, rec:pick.rec, review:ta.value.trim()}); };
       var cancel=el('button','','Отмена'); cancel.type='button'; cancel.onclick=function(){ box.remove(); box=null; };
       ba.appendChild(save); ba.appendChild(cancel); box.appendChild(ba);
       c.insertBefore(box, a.nextSibling);
