@@ -190,6 +190,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 .rc .ov.open{-webkit-line-clamp:unset;display:block}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .acts button{border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;cursor:pointer;background:var(--bg);color:var(--text)}
+.acts .tm{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--mute);border-radius:10px;min-height:44px;padding:0 18px;font-size:14px;font-weight:600;text-decoration:none;background:var(--panel);color:var(--text)}
 .acts .play{background:#e5534b;border-color:#e5534b;color:#fff}
 .acts .want{background:var(--accent);border-color:var(--accent);color:#1a1405}
 .acts .seen{background:rgba(79,209,139,.14);border-color:rgba(79,209,139,.5);color:#7fe0aa}
@@ -749,6 +750,8 @@ function renderRecs(only){
     }
     var pl=el('button','play','▶ Трейлер'); pl.type='button'; pl.onclick=play; pb.onclick=play;
     if(key || r.trailer) a.appendChild(pl);
+    var tu=tmdbUrl(r);
+    if(tu){ var tm=el('a','tm','TMDB'); tm.href=tu; tm.target='_blank'; tm.rel='noopener noreferrer'; a.appendChild(tm); }
     var wb=el('button','want','＋ Планирую'); wb.type='button'; wb.onclick=function(){ wb.disabled=true; recAction('want',r); };
     var sb=el('button','seen','✓ Уже посмотрел'); sb.type='button';
     var nb=el('button','','✕ Не интересно'); nb.type='button'; nb.onclick=function(){ nb.disabled=true; recAction('dismiss',r); };
