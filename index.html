@@ -24,6 +24,7 @@ header{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:6px;display
 .brand{grid-area:brand;min-width:0} header .stats{grid-area:stats} #reload{grid-area:btn}
 h1{margin:0;font-size:clamp(26px,4vw,40px);letter-spacing:-.02em;font-weight:700}
 h1 span{color:var(--accent)}
+#authrow{grid-column:1/-1;justify-self:end;display:flex}#auth[hidden]{display:none}
 .src{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;margin-top:4px}
 .dot{width:8px;height:8px;border-radius:50%;background:#777;flex:none}
 .dot.live{background:var(--ok)} .dot.err{background:#e5534b} .dot.busy{background:var(--accent);animation:pulse 1s infinite}
@@ -252,6 +253,7 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
   </div>
   <button class="btn" type="button" id="sbtn" aria-expanded="false" aria-controls="srow"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Поиск</button>
   <button class="btn" id="reload" type="button" title="Перечитать таблицу">↻ Обновить</button>
+  <div id="authrow"><button class="linkbtn" type="button" id="auth" hidden>Войти</button></div>
 </header>
 
 <div class="bar wrap" id="bar">
@@ -309,6 +311,7 @@ var DATA_URL = 'https://script.google.com/macros/s/AKfycbxGTsGk8PU75W8UPxs-PQRtI
 var films = [], recs = [], loaded = false, lastError = '', lastSig = '';
 var state = {view:'gallery', q:'', status:'all', rec:'all', genres:[], sortKey:'added', sortDir:'desc', fOpen:false};
 var STATUS_SEEN = 'просмотрено', STATUS_PLAN = 'хочу посмотреть';
+var OWNER = false; // кнопки изменения видны только после входа (сервер проверяет вход сам)
 
 function $(id){ return document.getElementById(id); }
 function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=String(text); return e; }
@@ -458,14 +461,14 @@ function setSearch(open){
 }
 var TRASH_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 function trashBtn(label){ var b=el('button','trash'); b.type='button'; b.title=label; b.setAttribute('aria-label',label); b.innerHTML=TRASH_SVG; return b; }
-function apiCall(params, gsName, gsArgs, done, bad){
-  if(window.google && google.script && google.script.run){
-    var run=google.script.run.withSuccessHandler(done).withFailureHandler(bad); run[gsName].apply(run, gsArgs);
-  } else {
-    var q=Object.keys(params).map(function(k){ return k+'='+encodeURIComponent(params[k]); }).join('&');
-    fetch(DATA_URL.split('?')[0]+'?'+q,{cache:'no-store'}).then(function(x){ if(!x.ok) throw new Error('HTTP '+x.status); return x.json(); })
-      .then(function(d){ if(d && d.error) throw new Error(d.error); done(d); }).catch(bad);
-  }
+function apiCall(params, done, bad){
+  if(!window.kaToken){ bad(new Error('нужен вход')); return; }
+  window.kaToken().then(function(t){
+    var body={idToken:t}; Object.keys(params).forEach(function(k){ body[k]=params[k]; });
+    // text/plain — чтобы браузер не слал предварительный запрос, который Google не принимает
+    return fetch(DATA_URL.split('?')[0],{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+  }).then(function(x){ if(!x.ok) throw new Error('HTTP '+x.status); return x.json(); })
+    .then(function(d){ if(d && d.error) throw new Error(d.error); done(d); }).catch(bad);
 }
 function askConfirm(title, text, cb){   // своё окно подтверждения в стиле сайта
   var d=$('cfm'); $('cfmT').textContent=title; $('cfmP').textContent=text;
@@ -625,7 +628,7 @@ function reviewBlock(f){   // «Мой отзыв» в карточке: пок�
   function view(){
     wrap.replaceChildren();
     if(f.review){ var q=el('div','review'); q.appendChild(el('b','','Мой отзыв')); q.appendChild(document.createTextNode(f.review)); wrap.appendChild(q); }
-    var b=el('button','linkbtn rvbtn', f.review ? '✎ Изменить отзыв' : '✎ Написать отзыв'); b.type='button'; b.onclick=edit; wrap.appendChild(b);
+    var b=el('button','linkbtn rvbtn', f.review ? '✎ Изменить отзыв' : '✎ Написать отзыв'); b.type='button'; b.onclick=edit; if(OWNER) wrap.appendChild(b);
   }
   function edit(){
     wrap.replaceChildren();
@@ -636,7 +639,7 @@ function reviewBlock(f){   // «Мой отзыв» в карточке: пок�
     save.onclick=function(){
       var text=ta.value.trim(), old=f.review;
       save.disabled=true; save.textContent='Сохраняю…';
-      apiCall({action:'review', row:f.row, name:f.name, text:text}, 'saveReview', [f.row, f.name, text],
+      apiCall({action:'review', row:f.row, name:f.name, text:text},
         function(d){ f.review=text; lastSig=''; ok(d); pendingRender=true; view(); toast(text ? 'Отзыв сохранён' : 'Отзыв удалён'); if(!$('dlg').open){ pendingRender=false; render(); } },
         function(err){ f.review=old; save.disabled=false; save.textContent='Сохранить'; toast('Не сохранилось: '+((err&&err.message)||err)); });
     };
@@ -652,7 +655,7 @@ function markSeenUI(f, rating, rec, review){
   var before=films.slice(), old={status:f.status, rating:f.rating, rec:f.rec, review:f.review};
   f.status='Просмотрено'; f.rating=rating; f.rec=rec; if(review) f.review=review; render();
   toast('«'+f.name+'» теперь в просмотренных, оценка '+rating);
-  apiCall({action:'markseen', row:f.row, name:f.name, rating:rating, rec:rec, review:review||''}, 'markSeen', [f.row, f.name, rating, rec, review||''],
+  apiCall({action:'markseen', row:f.row, name:f.name, rating:rating, rec:rec, review:review||''},
     function(d){ lastSig=''; ok(d); },
     function(err){ f.status=old.status; f.rating=old.rating; f.rec=old.rec; f.review=old.review; films=before; render(); toast('Не получилось: '+((err&&err.message)||err)); load(true); });
 }
@@ -685,7 +688,7 @@ function doDeleteFilm(f){
   var before=films.slice();
   films=films.filter(function(x){ return x!==f; }); render();
   toast('«'+f.name+'» удалён');
-  apiCall({action:'delfilm', row:f.row, name:f.name}, 'deleteFilm', [f.row, f.name],
+  apiCall({action:'delfilm', row:f.row, name:f.name},
     function(d){ lastSig=''; ok(d); },
     function(err){ films=before; render(); toast('Не удалилось: '+((err&&err.message)||err)); load(true); });
 }
@@ -716,15 +719,8 @@ function recAction(action, r, opt){
         action==='remove' ? '«'+r.name+'» удалён из рекомендаций' :
         '«'+r.name+'» убран: очень похожее больше не предложу');
   function bad(err){ recs=before; render(); toast('Не получилось: '+((err&&err.message)||err||'ошибка')+'. Попробуй ещё раз.'); }
-  if(window.google && google.script && google.script.run){
-    var run=google.script.run.withSuccessHandler(function(d){ lastSig=''; ok(d); }).withFailureHandler(bad);
-    if(action==='seen') run.seenRec(r.tmdb, opt.rating||'', opt.rec||'', opt.review||''); else run[{want:'wantRec',remove:'removeRec',dismiss:'dismissRec'}[action]](r.tmdb);
-  } else {
-    var q='?action='+action+'&id='+encodeURIComponent(r.tmdb)+(action==='seen'?'&rating='+encodeURIComponent(opt.rating||'')+'&rec='+encodeURIComponent(opt.rec||'')+'&review='+encodeURIComponent(opt.review||''):'');
-    fetch(DATA_URL.split('?')[0]+q,{cache:'no-store'})
-      .then(function(x){ if(!x.ok) throw new Error('HTTP '+x.status); return x.json(); })
-      .then(function(d){ if(d && d.error) throw new Error(d.error); lastSig=''; ok(d); }).catch(bad);
-  }
+  apiCall({action:action, id:r.tmdb, rating:opt.rating||'', rec:opt.rec||'', review:opt.review||''},
+    function(d){ lastSig=''; ok(d); }, bad);
 }
 function renderRecs(only){
   var box=el('div');
@@ -734,7 +730,7 @@ function renderRecs(only){
   var g=el('div','recs');
   (only||recs).forEach(function(r){
     var c=el('div','rc');
-    var tr=trashBtn('Удалить из рекомендаций (без оценки)'); tr.onclick=function(){ tr.disabled=true; recAction('remove',r); }; c.appendChild(tr);
+    var tr=trashBtn('Удалить из рекомендаций (без оценки)'); tr.onclick=function(){ tr.disabled=true; recAction('remove',r); }; if(OWNER) c.appendChild(tr);
     var pb=el('button','thumb'); pb.type='button'; pb.style.width='100%'; pb.setAttribute('aria-label','Трейлер: '+r.name);
     fillPoster(pb.appendChild(el('div','poster')), {name:r.name, year:r.year, poster:r.poster}, 'w342', true);
     c.appendChild(pb);
@@ -756,7 +752,7 @@ function renderRecs(only){
     var wb=el('button','want','＋ Планирую'); wb.type='button'; wb.onclick=function(){ wb.disabled=true; recAction('want',r); };
     var sb=el('button','seen','✓ Уже посмотрел'); sb.type='button';
     var nb=el('button','','✕ Не интересно'); nb.type='button'; nb.onclick=function(){ nb.disabled=true; recAction('dismiss',r); };
-    a.appendChild(wb); a.appendChild(sb); a.appendChild(nb);
+    if(OWNER){ a.appendChild(wb); a.appendChild(sb); a.appendChild(nb); }
     c.appendChild(a);
     var box=null;
     sb.onclick=function(){
@@ -930,7 +926,7 @@ function openFilm(f, autoplay){
   if(tu){ var ta=mb('a','','TMDB'); ta.href=tu; ta.target='_blank'; ta.rel='noopener noreferrer'; l.appendChild(ta); }
   else { var off=mb('span','off','TMDB'); off.title='Фильма нет на TMDB'; off.setAttribute('aria-disabled','true'); l.appendChild(off); }
   // «Уже посмотрел» — для фильмов в «Планирую»: оценка и «советовать похожее»
-  if(isPlan(f) && f.row){
+  if(OWNER && isPlan(f) && f.row){
     var sn=mb('button','green','✓ Уже посмотрел'), sbox=null;
     sn.onclick=function(){ if(sbox && sbox.isConnected){ sbox.remove(); sbox=null; return; } sbox=seenBox(f); d.appendChild(sbox); sbox.scrollIntoView({block:'nearest',behavior:'smooth'}); };
     l.appendChild(sn);
@@ -942,7 +938,7 @@ function openFilm(f, autoplay){
     l.appendChild(sh);
   }
   // корзина — справа
-  if(f.row){ var tb2=trashBtn('Удалить фильм из базы'); tb2.classList.add('mtrash'); tb2.onclick=function(){ deleteFilmUI(f); }; l.appendChild(tb2); }
+  if(OWNER && f.row){ var tb2=trashBtn('Удалить фильм из базы'); tb2.classList.add('mtrash'); tb2.onclick=function(){ deleteFilmUI(f); }; l.appendChild(tb2); }
   if(l.childNodes.length) d.appendChild(l);
   m.appendChild(d);
   $('dlg').showModal();
@@ -1017,9 +1013,37 @@ setInterval(function(){ if(!document.hidden) load(false); }, 90000);
   try{ var o=JSON.parse(c), arr=Array.isArray(o)?o:(o&&o.f)||[];
     if(arr.length){ films=arr.map(cleanFilm); recs=((o&&o.r)||[]).map(cleanRec); loaded=true; lastSig=c; } }catch(e){}
 })();
+window.kaSetOwner=function(v){
+  if(OWNER===v) return; OWNER=v;
+  if($('dlg').open) $('dlg').close();
+  render();
+};
 render();
 load(true);
 })();
+</script>
+<script type="module">
+// Вход хозяина. Без входа приложение работает только на просмотр.
+const btn = document.getElementById('auth');
+if (!(window.google && google.script)) {
+  const [{ initializeApp }, A] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js')]);
+  const auth = A.getAuth(initializeApp({ apiKey: 'AIzaSyCAHR3bl8j7yD7lxH07LS36W2fYytKpFcI', authDomain: 'lora-516209.firebaseapp.com', projectId: 'lora-516209', appId: '1:122558818239:web:2e7e1ad97e6e1d213a230a' }));
+  const OWNERS = ['brdnaxela@gmail.com', 'brdnaxelaad@gmail.com'];
+  A.onAuthStateChanged(auth, u => {
+    const own = !!u && OWNERS.includes(String(u.email).toLowerCase());
+    window.kaToken = own ? () => u.getIdToken() : null;
+    btn.hidden = false; btn.textContent = u ? 'Выйти' : 'Войти';
+    window.kaSetOwner(own);
+    if (u && !own) btn.textContent = 'Этот аккаунт только смотрит. Выйти';
+  });
+  btn.onclick = () => {
+    if (auth.currentUser) return A.signOut(auth);
+    const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+    A.signInWithPopup(auth, p).catch(e => { btn.textContent = 'Не получилось войти: ' + (e.code || e.message); });
+  };
+}
 </script>
 <script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
