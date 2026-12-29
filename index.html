@@ -810,7 +810,7 @@ function renderGallery(list){
   });
   return g;
 }
-var COLS=[['','',''],['name','Название'],['year','Год'],['genre','Жанр'],['status','Статус'],['rating','Оценка'],['','Заметка'],['','Мой отзыв'],['','Трейлер'],['','Фильм целиком']];
+var COLS=[['','',''],['name','Название'],['year','Год'],['genre','Жанр'],['status','Статус'],['rating','Оценка'],['','Заметка'],['','Мой отзыв'],['','Трейлер'],['','TMDB'],['','Фильм целиком']];
 function renderTable(list){
   var t=el('table','tbl'), th=el('thead'), tr=el('tr');
   COLS.forEach(function(c){
@@ -845,6 +845,7 @@ function renderTable(list){
     if(ytKey(f.trailer)){ var tp=el('button','tplay','▶ Трейлер'); tp.type='button'; tp.onclick=function(){ openFilm(f,true); }; t1.appendChild(tp); }
     else if(f.trailer) t1.appendChild(link(f.trailer,'Трейлер ↗'));
     r.appendChild(t1);
+    var tm=el('td','lnk'); if(tmdbUrl(f)) tm.appendChild(link(tmdbUrl(f),'TMDB ↗')); r.appendChild(tm);
     var t2=el('td','lnk'); if(f.full) t2.appendChild(link(f.full,'Смотреть ↗')); r.appendChild(t2);
     tb.appendChild(r);
   });
@@ -870,6 +871,7 @@ function renderList(list){
       pb.onclick=function(){ if(vw){ vw.remove(); vw=null; pb.textContent='▶ Трейлер'; } else { vw=videoBox(lk); it.appendChild(vw); pb.textContent='■ Закрыть трейлер'; } };
       l.appendChild(pb); })(it,lk); }
     else if(f.trailer) l.appendChild(link(f.trailer,'Трейлер'));
+    if(tmdbUrl(f)) l.appendChild(link(tmdbUrl(f),'TMDB'));
     if(f.full) l.appendChild(link(f.full,'Смотреть целиком',1));
     if(l.childNodes.length) d.appendChild(l);
     it.appendChild(d); box.appendChild(it);
