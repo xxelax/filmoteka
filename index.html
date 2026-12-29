@@ -216,10 +216,11 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
   .seg{display:flex;width:100%}.seg button{flex:1 1 auto;padding:0 8px;font-size:14px}
 }
 @media (max-width:720px){
-  header{padding-top:16px;grid-template-columns:1fr auto;grid-template-areas:"title btn" "src src" "stats search";align-items:center;row-gap:4px}
-  .brand{display:contents} header h1{grid-area:title} header .src{grid-area:src;margin-top:0} header .stats{margin-top:8px} #sbtn{justify-self:end;align-self:end;padding:0 12px;gap:6px}
+  header{padding-top:16px;grid-template-columns:1fr auto auto;grid-template-areas:"title btn auth" "src src src" "stats stats stats";align-items:center;row-gap:4px}
+  .brand{display:contents} header h1{grid-area:title} header .src{grid-area:src;margin-top:0} header .stats{margin-top:8px} #sbtn{grid-area:stats;justify-self:end;align-self:end;padding:0 12px;gap:6px}
   header{column-gap:8px} header .stats{gap:10px}
   #reload{background:none;border:0;padding:0 2px 0 10px;min-height:44px;color:var(--mute);font-size:14px}
+  #reload{white-space:nowrap} #authrow{grid-area:auth} #authrow .linkbtn{padding:0;font-size:14px} #authrow.long{grid-area:4/1/5/-1}
   .stats{gap:10px} .stats b{font-size:19px}
   #fbtn{display:inline-flex}
   .filters{display:none}
@@ -239,6 +240,8 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
   .bar .row{gap:8px}
   #sort{flex:1 1 140px;min-width:0}
 }
+@media (max-width:385px){header h1{font-size:22px}}
+@media (max-width:345px){header h1{font-size:18px}#reload,#authrow .linkbtn{font-size:13px}#sbtn{font-size:0;gap:0}}
 </style>
 </head>
 <body>
@@ -1042,11 +1045,12 @@ if (!(window.google && google.script)) {
     btn.hidden = false; btn.textContent = u ? 'Выйти' : 'Войти';
     window.kaSetOwner(own);
     if (u && !own) btn.textContent = 'Этот аккаунт только смотрит. Выйти';
+    btn.parentNode.classList.toggle('long', !!u && !own); // длинный текст: отдельной строкой
   });
   btn.onclick = () => {
     if (auth.currentUser) return A.signOut(auth);
     const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
-    A.signInWithPopup(auth, p).catch(e => { btn.textContent = 'Не получилось войти: ' + (e.code || e.message); });
+    A.signInWithPopup(auth, p).catch(e => { btn.textContent = 'Не получилось войти: ' + (e.code || e.message); btn.parentNode.classList.add('long'); });
   };
 }
 </script>
